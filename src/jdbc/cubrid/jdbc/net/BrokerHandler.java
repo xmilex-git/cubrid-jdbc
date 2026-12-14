@@ -34,6 +34,7 @@ package cubrid.jdbc.net;
 import cubrid.jdbc.jci.SslMode;
 import cubrid.jdbc.jci.UConnection;
 import cubrid.jdbc.jci.UErrorCode;
+import cubrid.jdbc.jci.UJCIUtil;
 import cubrid.jdbc.jci.UJciException;
 import cubrid.jdbc.jci.UTimedDataInputStream;
 import java.io.ByteArrayOutputStream;
@@ -143,6 +144,14 @@ public class BrokerHandler {
     public static Socket connectBroker(
             String ip, int port, SslMode sslMode, KeyStore trustStore, int timeout)
             throws IOException, UJciException {
+        return connectBroker(ip, port, sslMode, trustStore, null, timeout);
+    }
+
+    /* dbName: the database a TLS connect names in cleartext before TLS when the broker asks for
+     * it, so a broker in front of several databases routes the connection by it; null names none. */
+    public static Socket connectBroker(
+            String ip, int port, SslMode sslMode, KeyStore trustStore, String dbName, int timeout)
+            throws IOException, UJciException {
         Socket toBroker = null;
         Socket toSSLBroker = null;
         UTimedDataInputStream in = null;
@@ -169,13 +178,28 @@ public class BrokerHandler {
             out = new DataOutputStream(toBroker.getOutputStream());
 
             if (sslMode.usesSsl()) {
-                out.write(UConnection.driverInfossl);
+                out.write(
+                        dbName != null
+                                ? UConnection.driverInfosslNamed
+                                : UConnection.driverInfossl);
             } else {
                 out.write(UConnection.driverInfo);
             }
 
             out.flush();
             int code = in.readInt();
+            if (sslMode.usesSsl()
+                    && dbName != null
+                    && code == UConnection.SRV_CON_SSL_DBNAME_REQUEST) {
+                byte[] name = new byte[32]; // SRV_CON_DBNAME_SIZE, the name field of the db info
+                UJCIUtil.copy_bytes(name, 0, name.length, dbName);
+                out.write(name);
+                out.flush();
+                code = in.readInt();
+                if (code == UConnection.SRV_CON_SSL_ERROR_FOLLOWS) {
+                    throw readConnectError(in);
+                }
+            }
             if (code < 0) {
                 // in here, all errors are sent by only a broker
                 // the error greater than -10000 is sent by old broker
@@ -426,6 +450,23 @@ public class BrokerHandler {
      * @throws UJciException {@code ER_SSL_CERT_VERIFY} when the certificate was rejected, {@code
      *     ER_SSL_HANDSHAKE} for any other handshake failure
      */
+    /* The connect reply carrying an error that a broker sends in cleartext, read as connectDB reads
+     * the server's (UClientSideConnection). */
+    private static UJciException readConnectError(UTimedDataInputStream in)
+            throws IOException, UJciException {
+        int dataLength = in.readInt();
+        in.readFully(new byte[4]); // cas info
+        int indicator = in.readInt();
+        int code = in.readInt();
+        byte[] msg = new byte[Math.max(dataLength - 8, 0)];
+        in.readFully(msg);
+        return new UJciException(
+                UErrorCode.ER_DBMS,
+                indicator,
+                code,
+                new String(msg, 0, Math.max(msg.length - 1, 0)));
+    }
+
     private static SSLSocket createSSLSocket(
             Socket plainSocket, String host, int port, SslMode sslMode, KeyStore trustStore)
             throws UJciException {

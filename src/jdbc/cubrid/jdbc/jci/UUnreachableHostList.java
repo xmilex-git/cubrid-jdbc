@@ -125,7 +125,12 @@ public class UUnreachableHostList {
         try {
             toBroker =
                     BrokerHandler.connectBroker(
-                            ip, port, config.sslMode, config.trustStore, timeout);
+                            ip,
+                            port,
+                            config.sslMode,
+                            config.trustStore,
+                            HEALTH_CHECK_DUMMY_DB,
+                            timeout);
             if (timeout > 0) {
                 timeout -= (System.currentTimeMillis() - startTime);
                 if (timeout <= 0) {

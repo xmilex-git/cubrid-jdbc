@@ -123,6 +123,15 @@ public abstract class UConnection {
     protected static final byte CAS_SUPPORT_HOLDABLE_RESULT = (byte) 0x40;
     /* Do not remove and rename CAS_RECONNECT_WHEN_SERVER_DOWN */
     protected static final byte CAS_RECONNECT_WHEN_SERVER_DOWN = (byte) 0x20;
+    /* Set on a TLS connect that names its database in cleartext before TLS when the broker asks
+     * for it (SRV_CON_SSL_DBNAME_REQUEST), so a broker in front of several databases routes the
+     * connection by the name; a broker that does not ignores the bit and acks with 0. Mirrors
+     * src/broker/cas_protocol.h's BROKER_SSL_DBNAME_BEFORE_TLS (engine). */
+    protected static final byte CAS_SSL_DBNAME_BEFORE_TLS = (byte) 0x08;
+    /* Broker replies where the ack is read, neither a port nor an error: send the name; then,
+     * after the name, a connect reply carrying an error follows in cleartext. */
+    public static final int SRV_CON_SSL_DBNAME_REQUEST = 0x10000;
+    public static final int SRV_CON_SSL_ERROR_FOLLOWS = 0x10001;
     /* Announces that a 4-byte CAS-issued session id is appended after the standard 10-byte
      * query-cancel header sent to BrokerHandler.cancelBroker's "X1" request, so the broker can
      * verify the cancel request against the session id in addition to source IP/port. This bit
@@ -210,6 +219,8 @@ public abstract class UConnection {
 
     public static byte[] driverInfo;
     public static byte[] driverInfossl;
+    /* driverInfossl with CAS_SSL_DBNAME_BEFORE_TLS: the connect names its database before TLS */
+    public static byte[] driverInfosslNamed;
 
     static {
         driverInfo = new byte[10];
@@ -229,6 +240,9 @@ public abstract class UConnection {
         driverInfossl[7] = CAS_RENEWED_ERROR_CODE | CAS_SUPPORT_HOLDABLE_RESULT;
         driverInfossl[8] = 0; // reserved
         driverInfossl[9] = 0; // reserved
+
+        driverInfosslNamed = driverInfossl.clone();
+        driverInfosslNamed[7] |= CAS_SSL_DBNAME_BEFORE_TLS;
     }
 
     private static final Logger LOGGER = Logger.getLogger(UConnection.class.getName());

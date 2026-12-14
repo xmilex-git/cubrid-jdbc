@@ -288,6 +288,7 @@ public class UClientSideConnection extends UConnection {
                         casPort,
                         connectionProperties.getSslMode(),
                         sslTrustStore(),
+                        dbname,
                         getTimeout(endTimestamp, timeout));
         output = new DataOutputStream(client.getOutputStream());
         connectDB(getTimeout(endTimestamp, timeout));
