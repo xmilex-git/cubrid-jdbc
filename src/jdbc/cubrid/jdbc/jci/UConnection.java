@@ -1845,13 +1845,7 @@ public abstract class UConnection {
     }
 
     public synchronized void resetConnection() {
-        try {
-            if (client != null) client.close();
-        } catch (Exception e) {
-        }
-
-        client = null;
-        needReconnection = true;
+        clientSocketClose();
     }
 
     public int currentIsolationLevel() {
