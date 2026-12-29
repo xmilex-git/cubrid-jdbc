@@ -51,6 +51,8 @@ import cubrid.sql.CUBRIDOID;
 import cubrid.sql.CUBRIDOIDImpl;
 import java.io.IOException;
 import java.util.Calendar;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.TimeZone;
 
 class UInputBuffer {
@@ -62,6 +64,9 @@ class UInputBuffer {
     private int resCode;
     private static final int CAS_INFO_SIZE = 4;
     private UConnection uconn;
+    /* per result column: reading one column's values does not bring another's */
+    private final Map<Integer, UInternalLobBatch> lobBatches =
+            new HashMap<Integer, UInternalLobBatch>();
 
     UInputBuffer(UTimedDataInputStream relatedI, UConnection con)
             throws IOException, UJciException {
@@ -481,7 +486,7 @@ class UInputBuffer {
             byte[] packedLobHandle = readBytes(packedLobHandleSize);
             return new CUBRIDBfile(conn, packedLobHandle, true);
         } catch (Exception e) {
-            throw uconn.createJciException(UErrorCode.ER_UNKNOWN);
+            throw uconn.createJciException(UErrorCode.ER_UNKNOWN, e);
         }
     }
 
@@ -490,15 +495,26 @@ class UInputBuffer {
             byte[] packedLobHandle = readBytes(packedLobHandleSize);
             return new CUBRIDCfile(conn, packedLobHandle, conn.getUConnection().getCharset(), true);
         } catch (Exception e) {
-            throw uconn.createJciException(UErrorCode.ER_UNKNOWN);
+            throw uconn.createJciException(UErrorCode.ER_UNKNOWN, e);
         }
+    }
+
+    private UInternalLobBatch lobBatch(int column) {
+        UInternalLobBatch batch = lobBatches.get(column);
+        if (batch == null) {
+            batch = new UInternalLobBatch();
+            lobBatches.put(column, batch);
+        }
+        return batch;
     }
 
     /*
      * An internal LOB column carries a reference, not content: the value's byte length followed by the locator
-     * that names it.  The bytes are pulled afterwards over STREAM_READ_*, so nothing of the value is buffered here.
+     * that names it.  The bytes are pulled when they are read: those of small values together with the next ones of
+     * their column this reply brought (UInternalLobBatch), those of a bigger one over STREAM_READ_*.
      */
-    CUBRIDBlob readInternalBlob(int dataSize, CUBRIDConnection conn) throws UJciException {
+    CUBRIDBlob readInternalBlob(int dataSize, CUBRIDConnection conn, int column)
+            throws UJciException {
         try {
             byte wireKind = readByte();
             if (wireKind == UConnection.INTERNAL_LOB_WIRE_INLINE) {
@@ -509,15 +525,17 @@ class UInputBuffer {
             }
             long byteLength = readLong();
             byte[] locator = readBytes(dataSize - 1 - 8);
-            return new CUBRIDBlob(conn, byteLength, locator);
+            return new CUBRIDBlob(
+                    conn, byteLength, locator, lobBatch(column).add(locator, byteLength));
         } catch (UJciException e) {
             throw e;
         } catch (Exception e) {
-            throw uconn.createJciException(UErrorCode.ER_UNKNOWN);
+            throw uconn.createJciException(UErrorCode.ER_UNKNOWN, e);
         }
     }
 
-    CUBRIDClob readInternalClob(int dataSize, CUBRIDConnection conn) throws UJciException {
+    CUBRIDClob readInternalClob(int dataSize, CUBRIDConnection conn, int column)
+            throws UJciException {
         try {
             String charset = conn.getUConnection().getCharset();
             byte wireKind = readByte();
@@ -529,11 +547,12 @@ class UInputBuffer {
             }
             long byteLength = readLong();
             byte[] locator = readBytes(dataSize - 1 - 8);
-            return new CUBRIDClob(conn, byteLength, locator, charset);
+            return new CUBRIDClob(
+                    conn, byteLength, locator, charset, lobBatch(column).add(locator, byteLength));
         } catch (UJciException e) {
             throw e;
         } catch (Exception e) {
-            throw uconn.createJciException(UErrorCode.ER_UNKNOWN);
+            throw uconn.createJciException(UErrorCode.ER_UNKNOWN, e);
         }
     }
 

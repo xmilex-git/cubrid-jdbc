@@ -162,6 +162,8 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
 
     public ResultSet executeQuery() throws SQLException {
         try {
+            checkIsOpen();
+
             synchronized (con) {
                 synchronized (this) {
                     long begin = 0;
@@ -195,12 +197,14 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
                 }
             }
         } catch (NullPointerException e) {
-            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed);
+            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed, e);
         }
     }
 
     public int executeUpdate() throws SQLException {
         try {
+            checkIsOpen();
+
             synchronized (con) {
                 synchronized (this) {
                     long begin = 0;
@@ -245,7 +249,7 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
                 }
             }
         } catch (NullPointerException e) {
-            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed);
+            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed, e);
         }
     }
 
@@ -624,6 +628,8 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
 
     public boolean execute() throws SQLException {
         try {
+            checkIsOpen();
+
             synchronized (con) {
                 synchronized (this) {
                     long begin = 0;
@@ -674,7 +680,7 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
                 }
             }
         } catch (NullPointerException e) {
-            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed);
+            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed, e);
         }
     }
 
@@ -783,9 +789,18 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
     private void bindInternalLobUpload(int parameterIndex, CUBRIDInternalLobUpload upload)
             throws SQLException {
         long token = upload.finish();
+        byte[] content = upload.content();
+        if (content != null && !u_stmt.takesInternalLob(parameterIndex - 1, content.length)) {
+            token = upload.uploadContent();
+            content = null;
+        }
         synchronized (u_stmt) {
-            u_stmt.bindInternalLobUpload(
-                    parameterIndex - 1, upload.isBlob(), token, upload.length());
+            if (content != null) {
+                u_stmt.bindInternalLob(parameterIndex - 1, upload.isBlob(), content);
+            } else {
+                u_stmt.bindInternalLobUpload(
+                        parameterIndex - 1, upload.isBlob(), token, upload.length());
+            }
             error = u_stmt.getRecentError();
         }
         checkBindError();
@@ -1014,6 +1029,8 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
 
     public int[] executeBatch() throws SQLException {
         try {
+            checkIsOpen();
+
             synchronized (con) {
                 synchronized (this) {
                     setShardId(UShardInfo.SHARD_ID_INVALID);
@@ -1043,7 +1060,7 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
                 }
             }
         } catch (NullPointerException e) {
-            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed);
+            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed, e);
         }
     }
 
@@ -1119,6 +1136,8 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
      */
     public CUBRIDOID executeInsert() throws SQLException {
         try {
+            checkIsOpen();
+
             synchronized (con) {
                 synchronized (this) {
                     setShardId(UShardInfo.SHARD_ID_INVALID);
@@ -1140,7 +1159,7 @@ public class CUBRIDPreparedStatement extends CUBRIDStatement implements Prepared
                 }
             }
         } catch (NullPointerException e) {
-            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed);
+            throw new CUBRIDException(CUBRIDJDBCErrorCode.prepared_statement_closed, e);
         }
     }
 

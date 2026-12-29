@@ -274,7 +274,7 @@ public class BrokerHandler {
 
     private static byte[] PING_INFO = {'P', 'I', 'N', 'G', 0, 0, 0, 0, 0, 0};
 
-    public static void pingBroker(String ip, int port, int timeout) throws IOException {
+    public static int pingBroker(String ip, int port, int timeout) throws IOException {
         Socket toBroker = null;
         DataInputStream in = null;
         DataOutputStream out = null;
@@ -300,7 +300,7 @@ public class BrokerHandler {
 
             out.write(PING_INFO);
             out.flush();
-            in.readInt();
+            return in.readInt();
         } finally {
             if (in != null) in.close();
             if (out != null) out.close();
